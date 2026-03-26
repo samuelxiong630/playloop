@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Playloop | Self-Iterating Loops</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='f' x1='15' y1='40' x2='85' y2='60' gradientUnits='userSpaceOnUse'><stop stop-color='%23FFF'/><stop offset='1' stop-color='%2300E5FF'/></linearGradient><linearGradient id='b' x1='85' y1='40' x2='15' y2='60' gradientUnits='userSpaceOnUse'><stop stop-color='%23FFF' stop-opacity='.28'/><stop offset='1' stop-color='%2300E5FF' stop-opacity='.4'/></linearGradient></defs><path d='M16 60C32 92 68 8 84 40' stroke='url(%23b)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M16 40C32 8 68 92 84 60' stroke='url(%23f)' stroke-width='5' stroke-linecap='round' fill='none'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=optional" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --bg:#0c0c0f;
+  --surface:rgba(17,17,24,.65);
+  --surface-hover:rgba(22,22,32,.8);
+  --border:rgba(255,255,255,.06);
+  --border-hover:rgba(255,255,255,.13);
+  --border-subtle:rgba(255,255,255,.035);
+
+  --accent:#7c85ff;
+  --cyan:#22d3ee;
+  --purple:#a78bfa;
+  --amber:#fbbf24;
+  --slate:#64748b;
+
+  --text:#f1f1f4;
+  --text-2:rgba(255,255,255,.72);
+  --text-3:rgba(255,255,255,.46);
+
+  --font:'Space Grotesk',system-ui,-apple-system,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,'SF Mono',monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+  --shadow-sm:0 2px 8px rgba(0,0,0,.35);
+  --shadow:0 8px 32px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.3);
+}
+
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);color:var(--text);font-family:var(--font);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  display:flex;flex-direction:column;
+}
+
+@keyframes shimmer{
+  0%,100%{background-position:-200% 0}
+  50%{background-position:200% 0}
+}
+@keyframes glowPulse{
+  0%,100%{opacity:.25}
+  50%{opacity:.55}
+}
+
+body::before{
+  content:'';position:fixed;inset:0;
+  background-image:radial-gradient(rgba(255,255,255,.03) 1px,transparent 1px);
+  background-size:32px 32px;
+  -webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,black 30%,transparent 100%);
+  mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,black 30%,transparent 100%);
+  pointer-events:none;z-index:1;
+}
+
+body::after{
+  content:'';position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 600px 500px at 15% 15%,rgba(34,211,238,.025) 0%,transparent 70%),
+    radial-gradient(ellipse 500px 500px at 85% 75%,rgba(167,139,250,.025) 0%,transparent 70%),
+    radial-gradient(ellipse 700px 400px at 50% 50%,rgba(124,133,255,.015) 0%,transparent 70%);
+  pointer-events:none;z-index:1;
+}
+
+.page{
+  position:relative;z-index:2;
+  flex:1;display:grid;grid-template-rows:auto 1fr auto;
+  max-width:1440px;width:100%;margin:0 auto;
+  padding:28px 36px 16px;gap:20px;min-height:0;
+}
+
+/* ── Header ── */
+.hdr{display:flex;align-items:center;gap:16px}
+.hdr-logo{
+  font-family:var(--mono);font-size:1rem;font-weight:600;letter-spacing:.22em;
+  color:#fff;display:flex;align-items:center;gap:10px;
+}
+.hdr-logo-icon{width:24px;height:24px}
+.hdr-tag{
+  font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--text-3);display:flex;align-items:center;gap:8px;
+}
+.hdr-tag .dot{
+  width:6px;height:6px;border-radius:50%;background:var(--cyan);
+  box-shadow:0 0 8px rgba(34,211,238,.5);animation:pulse 2.5s ease infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 8px rgba(34,211,238,.5)}50%{opacity:.45;box-shadow:0 0 4px rgba(34,211,238,.2)}}
+.hdr-sub{
+  margin-left:auto;font-size:.66rem;color:var(--text-3);
+  font-family:var(--mono);letter-spacing:.08em;
+}
+.lang-btn{
+  font-family:var(--mono);font-size:.6rem;font-weight:600;letter-spacing:.06em;
+  color:var(--text-2);background:rgba(255,255,255,.04);
+  border:1px solid var(--border);border-radius:6px;
+  padding:4px 10px;cursor:pointer;
+  transition:background .2s,border-color .2s,color .2s;
+  margin-left:12px;flex-shrink:0;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.lang-icon{width:13px;height:13px;flex-shrink:0}
+.lang-btn:hover{background:rgba(255,255,255,.08);border-color:var(--border-hover);color:var(--text)}
+
+/* ── Main Grid ── */
+.main{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(2,1fr) auto;
+  gap:10px;min-height:0;
+}
+
+/* ── Card ── */
+.card{
+  position:relative;border-radius:16px;overflow:hidden;
+  background:var(--surface);
+  border:1px solid var(--border);
+  padding:20px 22px;display:flex;flex-direction:column;
+  transition:border-color .4s var(--ease),background .4s var(--ease),box-shadow .4s var(--ease),transform .35s var(--ease);
+  box-shadow:var(--shadow-sm);
+  will-change:transform;
+}
+.card:hover{
+  border-color:var(--border-hover);
+  background:var(--surface-hover);
+  box-shadow:var(--shadow),0 0 50px -10px var(--c,rgba(124,133,255,.15));
+  transform:translateY(-4px);
+}
+.card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,transparent 20%,var(--c,var(--accent)) 50%,transparent 80%,transparent);
+  background-size:200% 100%;
+  animation:shimmer 5s ease-in-out infinite;
+  opacity:.12;transition:opacity .4s var(--ease);
+}
+.card:hover::before{opacity:.7}
+.card::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  background:radial-gradient(circle 220px at var(--mx,50%) var(--my,0%),var(--glow,rgba(124,133,255,.08)),transparent 70%);
+  pointer-events:none;opacity:0;transition:opacity .35s var(--ease);
+}
+.card:hover::after{opacity:1}
+
+.card-head{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.card-idx{
+  font-family:var(--mono);font-size:.58rem;font-weight:500;color:var(--text-3);
+  width:26px;height:26px;border-radius:8px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--border);background:rgba(255,255,255,.015);
+}
+.card-name{font-size:.9rem;font-weight:600;letter-spacing:-.015em}
+.badge{
+  font-family:var(--mono);font-size:.52rem;font-weight:500;letter-spacing:.06em;
+  padding:3px 10px;border-radius:100px;margin-left:auto;flex-shrink:0;
+}
+.badge-p0{background:rgba(34,211,238,.06);color:var(--cyan);border:1px solid rgba(34,211,238,.12)}
+.badge-p1{background:rgba(167,139,250,.06);color:var(--purple);border:1px solid rgba(167,139,250,.12)}
+.badge-p2{background:rgba(251,191,36,.06);color:var(--amber);border:1px solid rgba(251,191,36,.12)}
+.badge-p3{background:rgba(100,116,139,.06);color:var(--slate);border:1px solid rgba(100,116,139,.12)}
+
+/* ── Orbit ── */
+.orbit-area{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;z-index:1}
+.orbit{position:relative;width:min(160px,18vh);height:min(160px,18vh)}
+.orbit-ring{
+  position:absolute;inset:0;border-radius:50%;
+  border:1px solid rgba(255,255,255,.035);
+}
+.orbit-ring::after{
+  content:'';position:absolute;inset:-1px;border-radius:50%;
+  border:1px solid transparent;border-top-color:var(--c,var(--accent));
+  animation:spin var(--dur,7s) linear infinite,glowPulse 3s ease-in-out infinite;
+  will-change:transform;backface-visibility:hidden;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.orbit-dot{
+  position:absolute;width:6px;height:6px;border-radius:50%;
+  background:var(--c,var(--accent));
+  left:50%;top:50%;margin:-3px;
+  box-shadow:0 0 18px 3px var(--c,var(--accent)),0 0 45px 5px var(--c,var(--accent));
+  animation:orb var(--dur,7s) linear infinite;
+  will-change:transform;backface-visibility:hidden;
+}
+.orbit-dot::after{
+  content:'';position:absolute;
+  width:22px;height:4px;top:50%;right:40%;
+  transform:translateY(-50%);
+  background:linear-gradient(to left,var(--c,var(--accent)),transparent);
+  border-radius:4px;opacity:.45;filter:blur(2px);
+}
+@keyframes orb{from{transform:rotate(0) translateY(calc(min(160px,18vh)*-.5))}to{transform:rotate(360deg) translateY(calc(min(160px,18vh)*-.5))}}
+.orbit-label{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%) rotate(calc(var(--i)/var(--n)*360deg)) translateY(calc(min(160px,18vh)*-.5)) rotate(calc(var(--i)/var(--n)*-360deg));
+}
+.orbit-label span{
+  display:block;padding:4px 10px;font-size:.6rem;font-weight:500;white-space:nowrap;
+  color:var(--text-2);letter-spacing:.01em;
+  background:rgba(12,12,15,.92);
+  border:1px solid var(--border);border-radius:6px;
+}
+
+.card-insight{
+  font-size:.7rem;color:var(--text-3);line-height:1.65;
+  padding-top:14px;border-top:1px solid var(--border-subtle);margin-top:auto;
+  position:relative;z-index:1;
+}
+
+
+/* ── Priority Row ── */
+.prio-strip{
+  grid-column:1/-1;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+  align-self:end;
+}
+.prio-item{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 18px;border-radius:12px;
+  background:rgba(17,17,24,.55);
+  border:1px solid var(--border);
+  transition:border-color .3s var(--ease),background .3s var(--ease),box-shadow .3s var(--ease),transform .3s var(--ease);
+}
+.prio-item:hover{
+  border-color:var(--border-hover);
+  background:rgba(22,22,32,.65);
+  box-shadow:var(--shadow-sm);
+  transform:translateY(-2px);
+}
+.prio-tag{font-family:var(--mono);font-size:.6rem;font-weight:600;flex-shrink:0;letter-spacing:.04em}
+.prio-tag.t0{color:var(--cyan)}
+.prio-tag.t1{color:var(--purple)}
+.prio-tag.t2{color:var(--amber)}
+.prio-tag.t3{color:var(--slate)}
+.prio-label{font-size:.78rem;font-weight:500;line-height:1.4;letter-spacing:-.015em}
+.prio-sub{font-size:.64rem;color:var(--text-3);margin-top:3px;line-height:1.35}
+
+
+
+/* ── BG canvas ── */
+#bg{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ── Hover guard: disable transform lift on touch devices ── */
+@media(hover:none){
+  .card:hover{transform:none}
+  .prio-item:hover{transform:none}
+}
+
+/* ── XL Desktop ── */
+@media(min-width:1800px){.page{max-width:1600px;padding:36px 52px 20px}}
+
+/* ── Tablet landscape ── */
+@media(max-width:1024px){
+  .main{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr) auto}
+  .prio-strip{grid-template-columns:repeat(2,1fr)}
+  .page{padding:16px 20px 12px;gap:10px}
+  .card{padding:16px 18px}
+  .orbit{width:min(130px,15vh);height:min(130px,15vh)}
+  .orbit-dot{animation-name:orb-md}
+  .orbit-label{transform:translate(-50%,-50%) rotate(calc(var(--i)/var(--n)*360deg)) translateY(calc(min(130px,15vh)*-.5)) rotate(calc(var(--i)/var(--n)*-360deg))}
+  @keyframes orb-md{from{transform:rotate(0) translateY(calc(min(130px,15vh)*-.5))}to{transform:rotate(360deg) translateY(calc(min(130px,15vh)*-.5))}}
+}
+
+/* ── Tablet portrait ── */
+@media(max-width:820px){
+  html,body{overflow:auto;overflow-x:hidden;height:auto}
+  body{min-height:100vh;min-height:100dvh}
+  *{-webkit-tap-highlight-color:transparent}
+  .page{height:auto;min-height:100%;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));gap:8px}
+  .main{grid-template-rows:auto}
+  .hdr-sub{display:none}
+  .lang-btn{margin-left:auto}
+  .card{padding:16px}
+  .card-name{font-size:.82rem}
+  .card-insight{font-size:.65rem;padding-top:10px}
+  .orbit{width:120px;height:120px}
+  .orbit-dot{animation-name:orb-sm}
+  .orbit-label{transform:translate(-50%,-50%) rotate(calc(var(--i)/var(--n)*360deg)) translateY(-60px) rotate(calc(var(--i)/var(--n)*-360deg))}
+  @keyframes orb-sm{from{transform:rotate(0) translateY(-60px)}to{transform:rotate(360deg) translateY(-60px)}}
+  .orbit-label span{font-size:.55rem;padding:3px 7px}
+  .prio-item{padding:12px 14px}
+  .prio-label{font-size:.72rem}
+  .prio-sub{font-size:.58rem}
+  .card:active{background:var(--surface-hover);border-color:var(--border-hover)}
+  .prio-item:active{background:rgba(22,22,32,.65);border-color:var(--border-hover)}
+}
+
+/* ── Mobile ── */
+@media(max-width:640px){
+  .page{padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));gap:8px}
+  .main{grid-template-columns:1fr;gap:10px}
+  .prio-strip{grid-template-columns:repeat(2,1fr);gap:8px}
+  .hdr{gap:8px}
+  .hdr-logo{font-size:.82rem;letter-spacing:.16em}
+  .hdr-logo-icon{width:20px;height:20px}
+  .hdr-tag{font-size:.52rem;gap:6px}
+  .hdr-tag .dot{width:5px;height:5px}
+
+  .card{
+    padding:16px;border-radius:14px;
+    flex-direction:column;
+    min-height:0;
+  }
+  .card-head{gap:8px}
+  .card-idx{display:none}
+  .card-name{font-size:.82rem}
+  .badge{margin-left:auto}
+
+  .orbit-area{padding:10px 0 6px}
+  .orbit{width:110px;height:110px}
+  .orbit-dot{animation-name:orb-xs}
+  .orbit-label{transform:translate(-50%,-50%) rotate(calc(var(--i)/var(--n)*360deg)) translateY(-55px) rotate(calc(var(--i)/var(--n)*-360deg))}
+  @keyframes orb-xs{from{transform:rotate(0) translateY(-55px)}to{transform:rotate(360deg) translateY(-55px)}}
+  .orbit-label span{font-size:.52rem;padding:3px 7px;border-radius:5px}
+
+  .card-insight{
+    font-size:.66rem;padding-top:10px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+
+  .prio-item{padding:10px 12px;border-radius:10px;gap:10px}
+  .prio-tag{font-size:.56rem}
+  .prio-label{font-size:.7rem}
+  .prio-sub{font-size:.56rem;margin-top:2px}
+}
+
+/* ── Small mobile ── */
+@media(max-width:380px){
+  .page{padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+  .hdr-logo{font-size:.76rem;letter-spacing:.14em}
+  .hdr-logo-icon{width:18px;height:18px}
+  .hdr-tag{font-size:.48rem}
+  .lang-btn{font-size:.52rem;padding:3px 8px}
+  .card{padding:14px;border-radius:12px}
+  .card-name{font-size:.76rem}
+  .orbit-area{padding:6px 0 4px}
+  .orbit{width:90px;height:90px}
+  .orbit-dot{animation-name:orb-xxs}
+  .orbit-label{transform:translate(-50%,-50%) rotate(calc(var(--i)/var(--n)*360deg)) translateY(-45px) rotate(calc(var(--i)/var(--n)*-360deg))}
+  @keyframes orb-xxs{from{transform:rotate(0) translateY(-45px)}to{transform:rotate(360deg) translateY(-45px)}}
+  .orbit-label span{font-size:.46rem;padding:2px 5px}
+  .prio-strip{grid-template-columns:1fr}
+  .card-insight{-webkit-line-clamp:1}
+}
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<div class="page">
+
+  <header class="hdr">
+    <div class="hdr-logo"><svg class="hdr-logo-icon" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="lf" x1="15" y1="40" x2="85" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#00E5FF"/></linearGradient><linearGradient id="lb" x1="85" y1="40" x2="15" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF" stop-opacity=".28"/><stop offset="1" stop-color="#00E5FF" stop-opacity=".4"/></linearGradient><filter id="gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b1"/><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b2"/><feMerge><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#gl)"><path d="M16 60C32 92 68 8 84 40" stroke="url(#lb)" stroke-width="5" stroke-linecap="round"/><path d="M16 40C32 8 68 92 84 60" stroke="url(#lf)" stroke-width="5" stroke-linecap="round"/></g></svg>PLAYLOOP</div>
+    <div class="hdr-tag"><span class="dot"></span><span data-t="tag">Self-Iterating System</span></div>
+    <div class="hdr-sub" data-t="sub"></div>
+    <button class="lang-btn" onclick="toggleLang()"><svg class="lang-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg><span data-t="lang_btn">中文</span></button>
+  </header>
+
+  <div class="main">
+
+    <div class="card" style="--c:var(--cyan);--glow:rgba(34,211,238,.04)">
+      <div class="card-head">
+        <div class="card-idx">01</div>
+        <div class="card-name" data-t="c1_name">Content Flywheel</div>
+        <div class="badge badge-p0">P0</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:4;--dur:8s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c1_o0">Creator</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c1_o1">Recommend</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c1_o2">Viewer</span></div>
+          <div class="orbit-label" style="--i:3"><span data-t="c1_o3">Engagement</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c1_ins">Engagement signals guide creation, improving with each cycle</div>
+    </div>
+
+    <div class="card" style="--c:var(--purple);--glow:rgba(167,139,250,.04)">
+      <div class="card-head">
+        <div class="card-idx">02</div>
+        <div class="card-name" data-t="c2_name">AI Creator Evolution</div>
+        <div class="badge badge-p1">P1</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:4;--dur:6s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c2_o0">Generate</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c2_o1">Deploy</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c2_o2">Metrics</span></div>
+          <div class="orbit-label" style="--i:3"><span data-t="c2_o3">Optimize</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c2_ins">AI auto-tunes generation strategy from live feedback, zero human input</div>
+    </div>
+
+    <div class="card" style="--c:var(--purple);--glow:rgba(167,139,250,.04)">
+      <div class="card-head">
+        <div class="card-idx">03</div>
+        <div class="card-name" data-t="c3_name">Remix Viral Loop</div>
+        <div class="badge badge-p1">P1</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:3;--dur:5s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c3_o0">Seed Game</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c3_o1">Remix</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c3_o2">Variants</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c3_ins">One seed game spawns exponential variants, self-growing supply</div>
+    </div>
+
+    <div class="card" style="--c:var(--cyan);--glow:rgba(34,211,238,.04)">
+      <div class="card-head">
+        <div class="card-idx">04</div>
+        <div class="card-name" data-t="c4_name">Recommendation Calibration</div>
+        <div class="badge badge-p0">P0</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:3;--dur:6s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c4_o0">Distribute</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c4_o1">Feedback</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c4_o2">Retrain</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c4_ins">Distribution efficiency improves continuously with data accumulation</div>
+    </div>
+
+    <div class="card" style="--c:var(--amber);--glow:rgba(251,191,36,.035)">
+      <div class="card-head">
+        <div class="card-idx">05</div>
+        <div class="card-name" data-t="c5_name">Growth Flywheel</div>
+        <div class="badge badge-p2">P2</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:4;--dur:7s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c5_o0">Content</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c5_o1">UA Ads</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c5_o2">New Users</span></div>
+          <div class="orbit-label" style="--i:3"><span data-t="c5_o3">More Data</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c5_ins">High-ROI creatives auto-scale, acquisition cost keeps dropping</div>
+    </div>
+
+    <div class="card" style="--c:var(--slate);--glow:rgba(100,116,139,.035)">
+      <div class="card-head">
+        <div class="card-idx">06</div>
+        <div class="card-name" data-t="c6_name">Architecture Evolution</div>
+        <div class="badge badge-p3">P3</div>
+      </div>
+      <div class="orbit-area">
+        <div class="orbit" style="--n:4;--dur:10s">
+          <div class="orbit-ring"></div>
+          <div class="orbit-dot"></div>
+          <div class="orbit-label" style="--i:0"><span data-t="c6_o0">Metrics</span></div>
+          <div class="orbit-label" style="--i:1"><span data-t="c6_o1">AI Analysis</span></div>
+          <div class="orbit-label" style="--i:2"><span data-t="c6_o2">Evolve</span></div>
+          <div class="orbit-label" style="--i:3"><span data-t="c6_o3">Efficiency</span></div>
+        </div>
+      </div>
+      <div class="card-insight" data-t="c6_ins">The system optimizes itself — Meta-Loop driving evolution</div>
+    </div>
+
+    <div class="prio-strip">
+      <div class="prio-item">
+        <div class="prio-tag t0">P0</div>
+        <div><div class="prio-label" data-t="p0_label">Content Flywheel + Rec Calibration</div><div class="prio-sub" data-t="p0_sub">Platform foundation, distribution drives everything</div></div>
+      </div>
+      <div class="prio-item">
+        <div class="prio-tag t1">P1</div>
+        <div><div class="prio-label" data-t="p1_label">AI Creator + Remix Viral</div><div class="prio-sub" data-t="p1_sub">Core differentiator & content multiplier</div></div>
+      </div>
+      <div class="prio-item">
+        <div class="prio-tag t2">P2</div>
+        <div><div class="prio-label" data-t="p2_label">Growth Flywheel</div><div class="prio-sub" data-t="p2_sub">Activate after content pool is deep enough</div></div>
+      </div>
+      <div class="prio-item">
+        <div class="prio-tag t3">P3</div>
+        <div><div class="prio-label" data-t="p3_label">Architecture Evolution</div><div class="prio-sub" data-t="p3_sub">Long-term investment, human judgment for now</div></div>
+      </div>
+    </div>
+
+  </div>
+
+
+</div>
+
+<script>
+const I18N={
+  en:{
+    tag:'Self-Iterating System',
+    sub:'',
+    lang_btn:'中文',
+    c1_name:'Content Flywheel',
+    c1_o0:'Creator',c1_o1:'Recommend',c1_o2:'Viewer',c1_o3:'Engagement',
+    c1_ins:'Engagement signals guide creation, improving with each cycle',
+    c2_name:'AI Creator Evolution',
+    c2_o0:'Generate',c2_o1:'Deploy',c2_o2:'Metrics',c2_o3:'Optimize',
+    c2_ins:'AI auto-tunes generation strategy from live feedback, zero human input',
+    c3_name:'Remix Viral Loop',
+    c3_o0:'Seed Game',c3_o1:'Remix',c3_o2:'Variants',
+    c3_ins:'One seed game spawns exponential variants, self-growing supply',
+    c4_name:'Recommendation Calibration',
+    c4_o0:'Distribute',c4_o1:'Feedback',c4_o2:'Retrain',
+    c4_ins:'Distribution efficiency improves continuously with data accumulation',
+    c5_name:'Growth Flywheel',
+    c5_o0:'Content',c5_o1:'UA Ads',c5_o2:'New Users',c5_o3:'More Data',
+    c5_ins:'High-ROI creatives auto-scale, acquisition cost keeps dropping',
+    c6_name:'Architecture Evolution',
+    c6_o0:'Metrics',c6_o1:'AI Analysis',c6_o2:'Evolve',c6_o3:'Efficiency',
+    c6_ins:'The system optimizes itself — Meta-Loop driving evolution',
+    p0_label:'Content Flywheel + Rec Calibration',p0_sub:'Platform foundation, distribution drives everything',
+    p1_label:'AI Creator + Remix Viral',p1_sub:'Core differentiator & content multiplier',
+    p2_label:'Growth Flywheel',p2_sub:'Activate after content pool is deep enough',
+    p3_label:'Architecture Evolution',p3_sub:'Long-term investment, human judgment for now'
+  },
+  zh:{
+    tag:'自迭代系统',
+    sub:'',
+    lang_btn:'EN',
+    c1_name:'内容飞轮',
+    c1_o0:'Creator',c1_o1:'推荐分发',c1_o2:'Viewer',c1_o3:'互动数据',
+    c1_ins:'互动信号指导创作，越转越精准',
+    c2_name:'AI Creator 自进化',
+    c2_o0:'AI 生成',c2_o1:'上线',c2_o2:'表现数据',c2_o3:'模型优化',
+    c2_ins:'AI 根据线上反馈自动调优，无需人工',
+    c3_name:'Remix 裂变',
+    c3_o0:'种子 Game',c3_o1:'Remix',c3_o2:'变体扩散',
+    c3_ins:'种子游戏指数级扩散，供给自增长',
+    c4_name:'推荐自校准',
+    c4_o0:'分发',c4_o1:'行为反馈',c4_o2:'模型迭代',
+    c4_ins:'分发效率随数据积累持续提升',
+    c5_name:'增长飞轮',
+    c5_o0:'优质内容',c5_o1:'UA 投放',c5_o2:'新用户',c5_o3:'更多数据',
+    c5_ins:'高 ROI 素材自动放量，获客成本下降',
+    c6_name:'架构自演进',
+    c6_o0:'运行指标',c6_o1:'AI 分析',c6_o2:'架构演进',c6_o3:'效率提升',
+    c6_ins:'系统优化系统——Meta-Loop 驱动进化',
+    p0_label:'内容飞轮 + 推荐自校准',p0_sub:'平台基础，分发效率决定全局',
+    p1_label:'AI Creator + Remix 裂变',p1_sub:'核心差异化 & 内容倍增器',
+    p2_label:'增长飞轮',p2_sub:'内容池够深后再开',
+    p3_label:'架构自演进',p3_sub:'长期投入，短期靠人判断'
+  }
+};
+let curLang=localStorage.getItem('lang')||'en';
+
+function applyLang(lang){
+  const d=I18N[lang];
+  document.querySelectorAll('[data-t]').forEach(el=>{
+    const v=d[el.dataset.t];
+    if(v!=null)el.innerHTML=v;
+  });
+  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+  document.title=lang==='zh'?'Playloop | 自迭代循环':'Playloop | Self-Iterating Loops';
+  curLang=lang;
+  localStorage.setItem('lang',lang);
+}
+
+function toggleLang(){applyLang(curLang==='en'?'zh':'en')}
+
+(function(){
+  applyLang(curLang);
+
+  document.querySelectorAll('.card').forEach(card=>{
+    card.addEventListener('mousemove',e=>{
+      const r=card.getBoundingClientRect();
+      card.style.setProperty('--mx',((e.clientX-r.left)/r.width*100)+'%');
+      card.style.setProperty('--my',((e.clientY-r.top)/r.height*100)+'%');
+    });
+  });
+
+  const c=document.getElementById('bg'),ctx=c.getContext('2d');
+  let W,H,pts=[],isMobile=false;
+  function resize(){W=c.width=innerWidth;H=c.height=innerHeight;isMobile=W<641}
+  function seed(){
+    resize();pts=[];
+    const count=isMobile?Math.min(25,Math.floor(W*H/25000)):Math.min(70,Math.floor(W*H/18000));
+    for(let i=0;i<count;i++){
+      const hue=Math.random()>.65?260:195;
+      pts.push({
+        x:Math.random()*W,y:Math.random()*H,
+        vx:(Math.random()-.5)*.15,vy:(Math.random()-.5)*.15,
+        r:Math.random()*1.3+.3,
+        o:Math.random()*.15+.03,hue,
+        po:Math.random()*Math.PI*2
+      });
+    }
+  }
+  let time=0;
+  function frame(){
+    time+=.008;
+    ctx.clearRect(0,0,W,H);
+    for(const p of pts){
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.x<0||p.x>W)p.vx*=-1;
+      if(p.y<0||p.y>H)p.vy*=-1;
+      const pulse=.7+.3*Math.sin(time*2+p.po);
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r*pulse,0,Math.PI*2);
+      ctx.fillStyle=`hsla(${p.hue},65%,68%,${p.o*pulse})`;ctx.fill();
+    }
+    const maxD=isMobile?110:170;
+    for(let i=0;i<pts.length;i++){
+      for(let j=i+1;j<pts.length;j++){
+        const dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,d=Math.hypot(dx,dy);
+        if(d<maxD){
+          ctx.beginPath();ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);
+          ctx.strokeStyle=`rgba(124,133,255,${.04*(1-d/maxD)})`;
+          ctx.lineWidth=.4;ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  seed();frame();
+  let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(seed,200)});
+})();
+</script>
+</body>
+</html>
